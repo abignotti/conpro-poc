@@ -1,0 +1,90 @@
+// Conpro POC — schema Prisma
+// Local: SQLite (file en prisma/dev.db). Producción: cambiar provider a "postgresql".
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite" // cambiar a "postgresql" en producción
+  url      = env("DATABASE_URL")
+}
+
+model Supplier {
+  id        String    @id @default(cuid())
+  name      String
+  commune   String // ej. "Pudahuel", "La Reina"
+  products  Product[]
+  createdAt DateTime  @default(now())
+}
+
+model Product {
+  id             String     @id @default(cuid())
+  slug           String     @unique // para rutas /productos/[slug]
+  name           String // "Aceite de oliva", "Miel de ulmo", etc.
+  description    String
+  imageUrl       String // ruta local en /public/products/...
+  unit           String // "5 L", "1 kg", "bandeja de 30"
+  retailPrice    Int // precio referencia supermercado, en CLP
+  wholesalePrice Int // precio Conpro al cliente, en CLP
+  supplierCost   Int // costo al proveedor (para calcular margen)
+  minUnits       Int // unidades mínimas para gatillar el pedido grupal
+  supplierId     String
+  supplier       Supplier   @relation(fields: [supplierId], references: [id])
+  campaigns      Campaign[]
+  active         Boolean    @default(true)
+}
+
+// Una "campaña" es una instancia de pedido grupal abierta para un producto.
+// Permite que un mismo producto se pueda ofrecer varias veces (semanal, mensual).
+model Campaign {
+  id        String         @id @default(cuid())
+  productId String
+  product   Product        @relation(fields: [productId], references: [id])
+  status    CampaignStatus @default(OPEN)
+  openedAt  DateTime       @default(now())
+  closesAt  DateTime // fecha límite para sumar pedidos
+  closedAt  DateTime?
+  orders    Order[]
+}
+
+enum CampaignStatus {
+  OPEN // recibiendo pedidos
+  REACHED // alcanzó el mínimo, sigue abierta hasta closesAt
+  CLOSED_OK // cerrada con éxito (se alcanzó el mínimo)
+  CLOSED_FAIL // cerrada sin éxito (no se alcanzó el mínimo)
+}
+
+model Order {
+  id              String         @id @default(cuid())
+  campaignId      String
+  campaign        Campaign       @relation(fields: [campaignId], references: [id])
+  customerName    String
+  customerEmail   String
+  customerPhone   String
+  units           Int // cuántas unidades pidió este cliente
+  deliveryMethod  DeliveryMethod
+  deliveryAddress String? // requerido si DELIVERY
+  pickupPoint     String? // requerido si PICKUP (string libre para el POC)
+  totalAmount     Int // unidades * (wholesalePrice + feePerUnit según método)
+  conproFee       Int // comisión Conpro snapshot = (wholesalePrice - supplierCost) * units
+  status          OrderStatus    @default(CONFIRMED)
+  createdAt       DateTime       @default(now())
+}
+
+enum DeliveryMethod {
+  DELIVERY
+  PICKUP
+}
+
+enum OrderStatus {
+  CONFIRMED // cliente confirmó en el checkout mock
+  CANCELLED // si la campaña cierra sin alcanzar mínimo
+}
+
+model AdminConfig {
+  id                 String @id @default("singleton")
+  deliveryFeePerUnit Int    @default(3380) // costo por paquete, ref. Informe 2 tabla 3
+  pickupFeePerUnit   Int    @default(2590)
+  conproFeePercent   Float  @default(0.10) // informativo/futuro; el cálculo usa margen (ver lib/pricing)
+}
