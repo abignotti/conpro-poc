@@ -86,11 +86,11 @@ SQLite no sirve en Vercel (filesystem efímero). Para producción se usa Postgre
      url      = env("DATABASE_URL")
    }
    ```
-3. **Regenerar migraciones para Postgres** (las de SQLite no aplican):
+3. **Crear el esquema en Postgres y sembrar** (sin migraciones SQLite):
    ```bash
    rm -rf prisma/migrations
-   DATABASE_URL="<neon-url>" npx prisma migrate dev --name init
-   DATABASE_URL="<neon-url>" npm run db:seed
+   DATABASE_URL="<neon-url>" npx prisma db push   # crea las tablas en Neon
+   DATABASE_URL="<neon-url>" npm run db:seed       # carga los datos de ejemplo
    ```
 4. **Push a GitHub** e importar el repo en Vercel.
 5. En Vercel, configurar **Environment Variables**:

@@ -1,0 +1,6 @@
+# No subir secretos ni la BD local en deploys por CLI (las env vars van en Vercel).
+.env
+.env.*
+!.env.example
+/prisma/*.db
+/prisma/*.db-journal
